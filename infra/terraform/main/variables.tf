@@ -24,7 +24,7 @@ variable "zone" {
 }
 variable "max_run_seconds" {
   type    = number
-  default = 10800
+  default = 21600
   validation {
     condition     = var.max_run_seconds >= 30 && var.max_run_seconds <= 21600
     error_message = "Runtime must be between 30 seconds and the approved 6 hour maximum."
