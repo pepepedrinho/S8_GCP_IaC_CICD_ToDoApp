@@ -6,6 +6,31 @@
     content: |
       Acquire::http::Proxy "http://{{ todo_app_private_ip }}:3128";
       Acquire::https::Proxy "http://{{ todo_app_private_ip }}:3128";
+- name: Discover enabled APT release indexes without changing the cache
+  ansible.builtin.command:
+    argv: [apt-get, --print-uris, update]
+  register: database_host_apt_uris
+  changed_when: false
+  check_mode: false
+- name: Verify each enabled repository through the package relay
+  ansible.builtin.uri:
+    url: "{{ item }}"
+    method: GET
+    status_code: 200
+    return_content: false
+    use_proxy: true
+    timeout: 20
+  environment:
+    http_proxy: "http://{{ todo_app_private_ip }}:3128"
+    https_proxy: "http://{{ todo_app_private_ip }}:3128"
+    no_proxy: ''
+  loop: >-
+    {{ database_host_apt_uris.stdout
+       | regex_findall("'(https?://[^']+/InRelease)'") }}
+  register: database_host_repository_probe
+  until: (database_host_repository_probe.status | default(-1)) == 200
+  retries: 2
+  delay: 3
 - name: Install Docker on private host
   ansible.builtin.apt:
     name: [docker.io, docker-compose-v2]

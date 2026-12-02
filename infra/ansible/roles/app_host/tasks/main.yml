@@ -18,7 +18,7 @@
     content: |
       http_port {{ todo_app_private_ip }}:3128
       acl private_database src {{ todo_db_private_ip }}/32
-      acl ubuntu_repositories dstdomain .ubuntu.com .canonical.com
+      acl ubuntu_repositories dstdomain .ubuntu.com .canonical.com ppa.launchpadcontent.net
       acl safe_ports port 80 443
       http_access deny !safe_ports
       http_access allow private_database ubuntu_repositories
