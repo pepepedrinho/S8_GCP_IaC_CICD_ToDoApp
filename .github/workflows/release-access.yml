@@ -1,0 +1,32 @@
+name: Validate release record access
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+concurrency:
+  group: todo-gcp-mutations
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v3
+        id: gcp
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: todo-automation@triodelicia-mensal4-2026.iam.gserviceaccount.com
+          token_format: access_token
+          access_token_lifetime: 600s
+      - name: Verify object read and replacement with bootstrap isolation
+        env:
+          GOOGLE_OAUTH_ACCESS_TOKEN: ${{ steps.gcp.outputs.access_token }}
+        run: python scripts/release_access.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-access-evidence
+          path: docs/evidencias/registro-versao-acesso.json
+          retention-days: 14

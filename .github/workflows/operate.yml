@@ -68,6 +68,9 @@ jobs:
                 [[ "$COMPARISON_COMMIT" =~ ^[a-f0-9]{40}$ ]]
               fi
               test -n "$CERTIFICATE_EMAIL" || { echo "::error::CERTIFICATE_EMAIL is missing"; exit 1; }
+              if [[ "$OPERATION" == acceptance ]]; then
+                python scripts/release_record.py begin --reason acceptance
+              fi
               python scripts/cloud.py start
               python scripts/cloud.py dns
               ansible-playbook -i .local/inventory.yml infra/ansible/https.yml -e @.local/runtime.json
@@ -93,7 +96,7 @@ jobs:
       - name: Verify public readiness and report URL
         if: inputs.operation == 'start' || inputs.operation == 'health' || inputs.operation == 'rollback' || inputs.operation == 'acceptance' || inputs.operation == 'recovery'
         run: |
-          python scripts/cloud.py status
+          python scripts/cloud.py status --record-release
           url=$(python -c 'import json; print(json.load(open("docs/evidencias/cloud-status.json"))["url"])')
           python scripts/smoke.py "$url" --evidence docs/evidencias/reactivation-smoke.json
           echo "Application: $url" >> "$GITHUB_STEP_SUMMARY"
@@ -103,6 +106,14 @@ jobs:
           args=(--comparison-commit "$COMPARISON_COMMIT")
           if [[ "$OPERATION" == recovery ]]; then args+=(--recovery-only); fi
           python scripts/cloud-acceptance.py "${args[@]}"
+      - name: Confirm persistent release after successful operation and tests
+        if: inputs.operation == 'start' || inputs.operation == 'health' || inputs.operation == 'acceptance' || inputs.operation == 'recovery'
+        run: |
+          python scripts/cloud.py status --record-release
+          if [[ "$OPERATION" != acceptance ]]; then
+            python scripts/release_record.py begin --reason "$OPERATION"
+          fi
+          python scripts/release_record.py confirm --evidence docs/evidencias/cloud-status.json
       - name: Collect diagnostics after acceptance failure
         if: failure() && (inputs.operation == 'acceptance' || inputs.operation == 'recovery')
         run: python scripts/cloud.py logs

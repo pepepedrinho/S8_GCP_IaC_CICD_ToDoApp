@@ -104,10 +104,13 @@ A automação do projeto é realizada pelo GitHub Actions. Os pipelines são res
 | Publish images | Construção e publicação das imagens no GHCR |
 | Infrastructure | Validação, planejamento e provisionamento com Terraform |
 | Configure and deploy | Configuração das VMs com Ansible, implantação e testes |
+| Validate release record access | Verificação do acesso da automação ao registro de versão, sem iniciar VMs ou implantar imagens |
 | Operate | Inicialização, desligamento, diagnóstico, backup, restauração e rollback |
 | Decommission infrastructure | Desativação da infraestrutura com preservação controlada dos dados |
 
 As imagens do frontend e do backend são identificadas pelo SHA do commit correspondente, permitindo selecionar versões específicas durante a implantação e o rollback.
+
+Em **Configure and deploy**, `image_version` oferece `latest` (padrão: publicação bem-sucedida mais recente da main), `current` (SHA implantado registrado no Cloud Storage, consultável com as VMs desligadas e sem depender de artifacts temporários) e `custom` (exige o SHA completo em `image_commit`). O workflow resolve e registra o SHA exato e verifica as duas imagens no GHCR antes de inicializar as VMs; não utiliza uma tag mutável `latest`. `comparison_commit` continua opcional. O registro persistente e sua validação estão descritos no [manual de operação](docs/manual-operacao.md#deploy-e-rollback).
 
 Os workflows que realizam operações na GCP são acionados manualmente para evitar a inicialização desnecessária das máquinas e controlar os custos.
 

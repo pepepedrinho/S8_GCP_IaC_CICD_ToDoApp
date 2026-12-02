@@ -2,16 +2,23 @@ name: Configure and deploy
 on:
   workflow_dispatch:
     inputs:
-      image_commit:
-        description: Full commit SHA already published by Validate
-        type: string
+      image_version:
+        description: 'Image selection: latest main publication, current deployment, or custom SHA'
+        type: choice
+        options: [latest, current, custom]
+        default: latest
         required: true
+      image_commit:
+        description: Full published commit SHA (required only for image_version=custom)
+        type: string
+        required: false
       comparison_commit:
         description: Optional second published SHA for real image update and rollback acceptance
         type: string
         required: false
 permissions:
   contents: read
+  actions: read
   packages: read
   id-token: write
 concurrency:
@@ -24,6 +31,7 @@ jobs:
     timeout-minutes: 50
     env:
       CERTIFICATE_EMAIL: ${{ secrets.CERTIFICATE_EMAIL }}
+      IMAGE_VERSION: ${{ inputs.image_version }}
       IMAGE_COMMIT: ${{ inputs.image_commit }}
       COMPARISON_COMMIT: ${{ inputs.comparison_commit }}
       MONGO_ROOT_PASSWORD: ${{ secrets.MONGO_ROOT_PASSWORD }}
@@ -32,6 +40,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python scripts/prepare-evidence.py deploy
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       - uses: google-github-actions/auth@v3
         id: gcp
         with:
@@ -50,17 +63,17 @@ jobs:
               env.write('GOOGLE_OAUTH_ACCESS_TOKEN=' + os.environ['GCP_ACCESS_TOKEN'] + '\n')
           PY
       - uses: google-github-actions/setup-gcloud@v3
+      - name: Resolve and verify immutable image versions before VM startup
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python scripts/image_version.py
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
       - run: pip install ansible-core==2.19.4
       - run: ansible-galaxy collection install -r infra/ansible/requirements.yml
-      - uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
       - name: Validate inputs and prepare SSH and secrets
+        id: boot
         env:
           DUCKDNS_DOMAIN: ${{ vars.DUCKDNS_DOMAIN }}
           DUCKDNS_TOKEN: ${{ secrets.DUCKDNS_TOKEN }}
@@ -71,6 +84,7 @@ jobs:
           test ${#MONGO_APP_PASSWORD} -ge 24
           test -n "$DUCKDNS_TOKEN" || { echo "::error::DUCKDNS_TOKEN is missing"; exit 1; }
           test -n "$CERTIFICATE_EMAIL" || { echo "::error::CERTIFICATE_EMAIL is missing"; exit 1; }
+          python scripts/release_record.py begin --reason deploy
           python scripts/cloud.py boot
           python scripts/cloud.py dns
       - name: Transfer images; registry credentials stay only on runner
@@ -100,13 +114,14 @@ jobs:
         run: |
           url=$(python -c 'import json; print("https://"+json.load(open(".local/runtime.json"))["todo_domain"])')
           python scripts/smoke.py "$url" --load --evidence docs/evidencias/gcp-smoke.json
-          python scripts/cloud.py status
+          python scripts/cloud.py status --record-release
+          python scripts/release_record.py confirm --evidence docs/evidencias/cloud-status.json --expected-commit "$IMAGE_COMMIT"
           echo 'Extended persistence, rollback and GCS recovery tests: run Operate with operation=acceptance and the comparison image SHA.' >> "$GITHUB_STEP_SUMMARY"
       - name: Collect bounded diagnostics on failure
-        if: failure()
+        if: failure() && steps.boot.outcome != '' && steps.boot.outcome != 'skipped'
         run: python scripts/cloud.py logs
       - name: Stop both VMs after the unattended deployment tests
-        if: always()
+        if: always() && steps.boot.outcome != '' && steps.boot.outcome != 'skipped'
         run: python scripts/cloud.py stop
       - if: always()
         uses: actions/upload-artifact@v4
@@ -114,6 +129,7 @@ jobs:
           name: deployment-evidence
           path: |
             docs/evidencias/deploy-context.json
+            docs/evidencias/image-selection.json
             docs/evidencias/cloud-boot.json
             docs/evidencias/cloud-dns.json
             docs/evidencias/cloud-status.json

@@ -136,6 +136,15 @@ resource "google_storage_bucket_iam_member" "state" {
     expression = "resource.type == 'storage.googleapis.com/Bucket' || resource.name.startsWith('projects/_/buckets/${google_storage_bucket.protected["state"].name}/objects/todo/main/')"
   }
 }
+resource "google_storage_bucket_iam_member" "release_record" {
+  bucket = google_storage_bucket.protected["state"].name
+  role   = "roles/storage.objectUser"
+  member = "serviceAccount:${google_service_account.automation.email}"
+  condition {
+    title      = "only-todo-current-release-record"
+    expression = "resource.name == 'projects/_/buckets/${google_storage_bucket.protected["state"].name}/objects/deployments/todo-app/current.json'"
+  }
+}
 resource "google_iam_workload_identity_pool" "github" {
   workload_identity_pool_id = "todo-github"
   display_name              = "ToDo trusted GitHub"

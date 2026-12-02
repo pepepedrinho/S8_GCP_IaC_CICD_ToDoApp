@@ -52,6 +52,9 @@ jobs:
           ansible-lint --offline infra/ansible/site.yml infra/ansible/https.yml infra/ansible/operations.yml
           python -m compileall -q scripts
           python scripts/test-gcloud-ssh.py
+          python scripts/test-image-version.py
+          python scripts/test-release-record.py
+          python scripts/test-release-access.py
           python scripts/test-plan-guard.py
           python scripts/test-rollback-readiness.py
           shellcheck scripts/*.sh

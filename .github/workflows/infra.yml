@@ -68,6 +68,7 @@ jobs:
           CONFIRMATION: ${{ inputs.confirmation }}
         run: |
           test "$CONFIRMATION" = PROVISION
+          python scripts/release_record.py begin --reason infrastructure-apply
           terraform -chdir=infra/terraform/main apply -input=false tfplan
           python scripts/cloud.py status
       - if: failure() && inputs.action == 'apply'

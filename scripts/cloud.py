@@ -5,6 +5,7 @@ import json
 import os
 import pathlib
 import secrets
+import shlex
 import shutil
 import subprocess
 import time
@@ -150,11 +151,35 @@ def prepare():
     (PRIVATE / 'runtime.json').write_text(json.dumps(config))
     print(json.dumps({'inventory': 'ready', 'url': state['url']}))
 
+def deployed_release():
+    """Observe only the release identifiers, never container credentials/config."""
+    command = r'''
+import json, pathlib, subprocess, urllib.request
+release = dict(line.split('=', 1) for line in pathlib.Path('/opt/todo/release.env').read_text().splitlines() if '=' in line)
+for component in ('frontend', 'backend'):
+    ids = subprocess.check_output(['docker', 'compose', '--env-file', '/opt/todo/release.env', '-f', '/opt/todo/compose.yml', 'ps', '-q', component], text=True).split()
+    assert len(ids) == 1, 'Expected exactly one running container per component'
+    info = json.loads(subprocess.check_output(['docker', 'inspect', ids[0]], text=True))[0]
+    assert info['State']['Running'] and info['Config']['Image'] == release[component.upper() + '_IMAGE'], 'Running image differs from release.env'
+with urllib.request.urlopen('http://127.0.0.1:8080/health/ready', timeout=15) as response:
+    health = json.load(response)
+assert health['database'] == 'ok' and health['version'] == release['APP_VERSION'], 'Active version differs from release.env'
+print(json.dumps({'image_commit': release['APP_VERSION'], 'frontend_image': release['FRONTEND_IMAGE'], 'backend_image': release['BACKEND_IMAGE']}))
+'''
+    release = json.loads(ssh('todo-app', 'sudo python3 -c ' + shlex.quote(command)))
+    release.update(project=PROJECT, instance='todo-app')
+    from image_version import release_sha
+    release_sha({'release': release})
+    return release
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('operation', choices=['status', 'prepare', 'boot', 'start', 'stop', 'backup', 'restore', 'rollback', 'logs', 'dns'])
     parser.add_argument('--object', default='')
+    parser.add_argument('--record-release', action='store_true', help='Observe the healthy deployed SHA in the existing evidence')
     args = parser.parse_args()
+    rollback_transaction = None
     if args.operation in ('boot', 'start'):
         for name in ('todo-db', 'todo-app'):
             if gcloud('compute', 'instances', 'describe', name, '--zone=' + ZONE, json_output=True)['status'] != 'RUNNING':
@@ -184,7 +209,11 @@ def main():
     elif args.operation == 'backup':
         command = "sudo systemctl start todo-backup.service && sudo python3 -c \"import pathlib; print(max(pathlib.Path('/opt/todo/backups').glob('todo-*.archive.gz.json')).read_text())\""
         print(ssh('todo-db', command, timeout=660))
-    elif args.operation == 'rollback': print(ssh('todo-app', 'sudo /opt/todo/bin/deploy-images.sh rollback'))
+    elif args.operation == 'rollback':
+        from release_record import GCS, begin
+        release_store = GCS()
+        rollback_transaction = begin(release_store, 'rollback')
+        print(ssh('todo-app', 'sudo /opt/todo/bin/deploy-images.sh rollback'))
     elif args.operation == 'logs':
         diagnostics = {}
         command = "free -m; sudo docker ps -a --format '{{.Names}} {{.Status}}'; for id in $(sudo docker ps -aq); do sudo docker inspect \"$id\" --format '{{.Name}} OOMKilled={{.State.OOMKilled}} ExitCode={{.State.ExitCode}} Restarts={{.RestartCount}}'; sudo docker logs --tail 100 \"$id\" 2>&1; done; sudo journalctl -u todo-backup.service --no-pager -n 50; sudo systemctl show todo-backup.service --property=Result --property=ExecMainStatus; sudo journalctl -k -b -1 --no-pager -g 'Out of memory|oom-kill|Killed process' -n 10 2>/dev/null || true"
@@ -198,8 +227,15 @@ def main():
         command = f"sudo bash -c 'set -e; cd /opt/todo; source backup.env; python3 bin/gcs.py download \"$BACKUP_BUCKET\" {args.object} backups/restore.archive.gz; python3 bin/gcs.py download \"$BACKUP_BUCKET\" {args.object}.json backups/restore.archive.gz.json; flock --exclusive --timeout 600 /run/lock/todo-mongo-maintenance.lock python3 bin/verify-backup.py backups/restore.archive.gz'"
         print(ssh('todo-db', command, timeout=960))
     state = snapshot(allow_missing=args.operation == 'stop')
+    if args.record_release or args.operation == 'rollback':
+        if state['todo-app']['status'] != 'RUNNING':
+            raise RuntimeError('Cannot observe a release on a stopped VM; no VM was started')
+        state['release'] = deployed_release()
     evidence = ROOT / 'docs' / 'evidencias'; evidence.mkdir(parents=True, exist_ok=True)
     (evidence / ('cloud-' + args.operation + '.json')).write_text(json.dumps(state, indent=2))
+    if rollback_transaction is not None:
+        from release_record import confirm
+        confirm(release_store, rollback_transaction, state)
     print(json.dumps(state, indent=2))
 
 if __name__ == '__main__': main()

@@ -46,6 +46,7 @@ jobs:
           terraform_wrapper: false
       - name: Final backup and isolated recovery validation
         run: |
+          python scripts/release_record.py begin --reason decommission
           python scripts/cloud.py start
           python scripts/cloud.py backup
       - name: Review and execute resource removal

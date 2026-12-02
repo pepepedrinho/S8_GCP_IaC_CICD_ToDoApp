@@ -30,6 +30,8 @@ A conferência final está em `evidencias/security-final.json`: três contas sem
 
 ## Armazenamento e alerta
 
+A revisão da seleção de imagens acrescentou um grant `roles/storage.objectUser` para `todo-automation`, condicionado ao nome exato `projects/_/buckets/triodelicia-mensal4-2026-todo-state/objects/deployments/todo-app/current.json`. O plano completo apresentou somente a criação desse grant; o apply concluiu com uma adição, nenhuma alteração ou destruição de outros recursos. Evidência: [registro-versao-bootstrap.json](evidencias/registro-versao-bootstrap.json). O objeto registra a versão implantada, fora dos caminhos dos estados e do bucket de backups. Não houve criação de bucket/API/conta nem ampliação das permissões Compute. Os registros históricos do bootstrap inicial acima precedem esse grant. Atualizações do objeto usam precondição de geração e tokens temporários; nenhuma chave permanente é necessária. O workflow manual **Validate release record access** verifica o acesso com OIDC pela identidade da automação e a negação de leitura do estado de bootstrap, sem conceder Token Creator ou iniciar VMs.
+
 Os dois buckets Standard regionais têm acesso uniforme e prevenção de acesso público. O estado tem versionamento e proteção contra destruição; backups têm retenção mínima de sete dias e lifecycle limitado. O workflow de encerramento principal não destrói o bootstrap nem os buckets.
 
 O alerta nominal **R$5** tem filtro exclusivo `projects/271680307280`, conferido com o número real de `triodelicia-mensal4-2026`. Limiares 50/90/100%; alerta não bloqueia cobranças nem substitui a meta operacional de US$5.

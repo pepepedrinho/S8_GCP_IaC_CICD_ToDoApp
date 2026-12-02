@@ -1,0 +1,44 @@
+{
+  "address": "google_storage_bucket_iam_member.release_record",
+  "actions": [
+    "create"
+  ],
+  "bucket": "triodelicia-mensal4-2026-todo-state",
+  "role": "roles/storage.objectUser",
+  "member": "serviceAccount:todo-automation@triodelicia-mensal4-2026.iam.gserviceaccount.com",
+  "condition": {
+    "description": null,
+    "expression": "resource.name == 'projects/_/buckets/triodelicia-mensal4-2026-todo-state/objects/deployments/todo-app/current.json'",
+    "title": "only-todo-current-release-record"
+  },
+  "other_changes": 0,
+  "project": "triodelicia-mensal4-2026",
+  "project_number": "271680307280",
+  "plan_sha256": "94159f80fa02e5c482f734eeb5602a47fabfabdfa86badb8dbb8ea55447b0b21",
+  "reviewed_at_utc": "2026-12-02T02:01:12.161292+00:00",
+  "refresh_only_normalization": [
+    "google_billing_budget.initial_tests",
+    "google_iam_workload_identity_pool_provider.github",
+    "google_storage_bucket.protected[\"backups\"]",
+    "google_storage_bucket.protected[\"state\"]"
+  ],
+  "reviewed_refresh_sha256": "ee1699a525553b2f0441f6a89444ff916f56809a6e3d76740ce5b5163461d18f",
+  "terraform_apply": {
+    "status": "success",
+    "added": 1,
+    "changed": 0,
+    "destroyed": 0,
+    "verified_at_utc": "2026-12-02T02:03:35.101001+00:00"
+  },
+  "refresh_note": "Provider refresh normalized null/empty optional fields and existing bucket update timestamps; all preexisting resources had planned no-op actions.",
+  "identity_validation": "OIDC via Validate release record access on main; see Actions runs for the published commit. No Token Creator grant added.",
+  "vms_started": false,
+  "deployment_performed": false,
+  "decommission_performed": false,
+  "post_apply_plan_changes": 0,
+  "live_bucket_grant_verified": true,
+  "vms": {
+    "todo-app": "TERMINATED",
+    "todo-db": "TERMINATED"
+  }
+}
