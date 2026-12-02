@@ -124,9 +124,33 @@
     dest: "{{ todo_root }}/compose.yml"
     mode: '0600'
 - name: Start authenticated database
-  ansible.builtin.command: docker compose -f /opt/todo/compose.yml up -d --wait --wait-timeout 900
-  register: database_host_up
-  changed_when: "'Started' in database_host_up.stderr or 'Created' in database_host_up.stderr or 'Recreated' in database_host_up.stderr"
+  block:
+    - name: Start Mongo with Compose health wait
+      ansible.builtin.command: docker compose -f /opt/todo/compose.yml up -d --wait --wait-timeout 900
+      register: database_host_up
+      changed_when: "'Started' in database_host_up.stderr or 'Created' in database_host_up.stderr or 'Recreated' in database_host_up.stderr"
+  rescue:
+    - name: Refuse errors unrelated to the Compose dependency wait
+      ansible.builtin.assert:
+        that: "'timeout waiting for dependencies' in (database_host_up.stderr | default(''))"
+        fail_msg: Mongo startup failed; recovery is limited to a Compose dependency-wait timeout.
+    - name: Independently confirm Mongo health after a Compose wait timeout
+      ansible.builtin.command:
+        argv:
+          - timeout
+          - 30s
+          - docker
+          - inspect
+          - --format
+          - "{{ '{{.State.Running}} {{.State.Health.Status}} {{.State.OOMKilled}}' }}"
+          - todo-mongo-1
+      register: database_host_wait
+      changed_when: false
+      until: >-
+        database_host_wait.rc == 0 and
+        database_host_wait.stdout | trim == 'true healthy false'
+      retries: 6
+      delay: 10
 - name: Check configured administrator authentication
   block:
     - name: Verify administrator with bounded authentication probe
