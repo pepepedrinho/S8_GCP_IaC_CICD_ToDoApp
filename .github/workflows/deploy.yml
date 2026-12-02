@@ -28,7 +28,7 @@ jobs:
   deploy:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 80
     env:
       CERTIFICATE_EMAIL: ${{ secrets.CERTIFICATE_EMAIL }}
       IMAGE_VERSION: ${{ inputs.image_version }}
@@ -102,10 +102,30 @@ jobs:
           gcloud compute scp .local/application.tar todo-app:/tmp/todo-application.tar --zone=us-central1-a --project=triodelicia-mensal4-2026 --tunnel-through-iap --ssh-key-file=.local/ssh/id_ed25519 --ssh-key-expire-after=1h --quiet
           gcloud compute ssh todo-app --zone=us-central1-a --project=triodelicia-mensal4-2026 --tunnel-through-iap --ssh-key-file=.local/ssh/id_ed25519 --ssh-key-expire-after=1h --command='sudo mkdir -p /opt/todo/artifacts && sudo mv /tmp/todo-application.tar /opt/todo/artifacts/application.tar' --quiet
       - name: Configure both hosts and deploy identified images
+        timeout-minutes: 40
         run: |
           prefix=ghcr.io/pepepedrinho/s8_gcp_iac_cicd_todoapp
           ansible-playbook -i .local/inventory.yml infra/ansible/site.yml -e @.local/cloud-secrets.json -e @.local/runtime.json -e "todo_version=$IMAGE_COMMIT" -e "todo_frontend_image=$prefix-frontend:$IMAGE_COMMIT" -e "todo_backend_image=$prefix-backend:$IMAGE_COMMIT"
+      - name: Renew temporary identity before idempotency verification
+        uses: google-github-actions/auth@v3
+        id: gcp_verify
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_lifetime: 3600s
+      - name: Use renewed token for verification
+        env:
+          GCP_ACCESS_TOKEN: ${{ steps.gcp_verify.outputs.access_token }}
+        run: |
+          python - <<'PY'
+          import os
+          with open(os.environ['GITHUB_ENV'], 'a') as env:
+              env.write('CLOUDSDK_AUTH_ACCESS_TOKEN=' + os.environ['GCP_ACCESS_TOKEN'] + '\n')
+              env.write('GOOGLE_OAUTH_ACCESS_TOKEN=' + os.environ['GCP_ACCESS_TOKEN'] + '\n')
+          PY
       - name: Verify Ansible idempotency
+        timeout-minutes: 30
         run: |
           prefix=ghcr.io/pepepedrinho/s8_gcp_iac_cicd_todoapp
           ansible-playbook -i .local/inventory.yml infra/ansible/site.yml -e @.local/cloud-secrets.json -e @.local/runtime.json -e "todo_version=$IMAGE_COMMIT" -e "todo_frontend_image=$prefix-frontend:$IMAGE_COMMIT" -e "todo_backend_image=$prefix-backend:$IMAGE_COMMIT" | tee .local/ansible-second-run.log
@@ -120,6 +140,26 @@ jobs:
       - name: Collect bounded diagnostics on failure
         if: failure() && steps.boot.outcome != '' && steps.boot.outcome != 'skipped'
         run: python scripts/cloud.py logs
+      - name: Renew temporary identity for mandatory shutdown
+        if: always() && steps.boot.outcome != '' && steps.boot.outcome != 'skipped'
+        uses: google-github-actions/auth@v3
+        id: gcp_stop
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_lifetime: 3600s
+      - name: Use renewed token for shutdown
+        if: always() && steps.gcp_stop.outcome == 'success'
+        env:
+          GCP_ACCESS_TOKEN: ${{ steps.gcp_stop.outputs.access_token }}
+        run: |
+          python - <<'PY'
+          import os
+          with open(os.environ['GITHUB_ENV'], 'a') as env:
+              env.write('CLOUDSDK_AUTH_ACCESS_TOKEN=' + os.environ['GCP_ACCESS_TOKEN'] + '\n')
+              env.write('GOOGLE_OAUTH_ACCESS_TOKEN=' + os.environ['GCP_ACCESS_TOKEN'] + '\n')
+          PY
       - name: Stop both VMs after the unattended deployment tests
         if: always() && steps.boot.outcome != '' && steps.boot.outcome != 'skipped'
         run: python scripts/cloud.py stop

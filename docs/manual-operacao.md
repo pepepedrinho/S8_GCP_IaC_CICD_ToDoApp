@@ -66,7 +66,7 @@ Uma primeira inicialização interrompida pode ser recuperada pela [exceção lo
 1. Confirmar CI aprovada e existência das duas imagens para o SHA desejado. PRs não publicam imagens.
 2. Acionar **Configure and deploy**, na main, selecionando `image_version`: `latest` (padrão), `current` ou `custom`. Somente `custom` exige `image_commit` completo. Para selecionar manualmente a versão histórica validada, usar `custom` com `9a2747cac51ca262a0fcf2557f23da78558d9d21`.
 3. Informar opcionalmente `comparison_commit=fa626deacdc5d0fffab1b82cdfcbeb64d720a456` para transferir a segunda versão de comparação.
-4. Conferir Ansible, segunda execução sem alterações, HTTPS/CRUD/carga e parada final. O job tem até 50min, com token temporário de uma hora.
+4. Conferir Ansible, segunda execução sem alterações, HTTPS/CRUD/carga e parada final. O job tem até 80min para acomodar a configuração inicial e a segunda passagem nas e2-micro; a configuração tem limite de 40min e a verificação de idempotência, 30min. A identidade temporária é renovada antes da segunda passagem e do desligamento obrigatório, mantendo tokens de uma hora, sem ampliar permissões.
 
 O runner autentica no GHCR e transfere as imagens por IAP. A credencial de registry permanece no runner. Uma implantação sem prontidão restaura a versão anterior e retorna erro. O rollback manual usa `release.previous.env` no host e também aguarda prontidão; manter duas versões e evitar prune indiscriminado.
 
