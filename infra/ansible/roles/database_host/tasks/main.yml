@@ -124,7 +124,7 @@
     dest: "{{ todo_root }}/compose.yml"
     mode: '0600'
 - name: Start authenticated database
-  ansible.builtin.command: docker compose -f /opt/todo/compose.yml up -d --wait --wait-timeout 300
+  ansible.builtin.command: docker compose -f /opt/todo/compose.yml up -d --wait --wait-timeout 900
   register: database_host_up
   changed_when: "'Started' in database_host_up.stderr or 'Created' in database_host_up.stderr or 'Recreated' in database_host_up.stderr"
 - name: Check configured administrator authentication

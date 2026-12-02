@@ -21,7 +21,9 @@ services:
       - ./secrets/mongo_tools_config:/run/secrets/mongo_tools_config:ro
     healthcheck:
       test: [CMD, bash, /usr/local/bin/todo-mongo-health]
-      start_period: 180s
+      # Cold initialization on e2-micro can outlast five minutes. The probe
+      # still requires the final daemon; the temporary loopback server fails it.
+      start_period: 600s
       interval: 10s
       timeout: 5s
       retries: 12
