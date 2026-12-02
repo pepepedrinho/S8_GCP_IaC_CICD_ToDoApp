@@ -55,7 +55,9 @@ Conferir `todo-app=TERMINATED` e `todo-db=TERMINATED` no resultado e no GCP CLI.
 
 Para API 503, conferir Mongo saudável, credencial persistida, IP privado e firewall 27017. Para TLS após mudança de IP, conferir DNS e logs Certbot. Em caso de memória insuficiente, coletar `free`, `docker stats --no-stream` e OOMs antes de alterar o dimensionamento. Não publicar portas administrativas para diagnosticar.
 
-O healthcheck Mongo usa sonda TCP leve; readiness da API continua autenticada. A inicialização tem prazo 300s. O transporte Ansible delega IAP/OS Login ao gcloud e permite 60s de negociação/resposta inicial do sudo. A repetição cobre apenas conflito transitório anterior ao SSH, sem repetir comandos arbitrários ou ignorar falhas de permissão.
+O healthcheck Mongo usa sonda TCP leve; readiness da API continua autenticada. A espera do Compose pela inicialização é limitada a 900s, com tolerância inicial de 600s no healthcheck para a primeira partida em e2-micro. A sonda continua exigindo o daemon final; uma resposta saudável permite avançar imediatamente, sem espera fixa. O transporte Ansible delega IAP/OS Login ao gcloud e permite 60s de negociação/resposta inicial do sudo. A repetição cobre apenas conflito transitório anterior ao SSH, sem repetir comandos arbitrários ou ignorar falhas de permissão.
+
+Na VM privada, o Ansible consulta os índices `InRelease` dos repositórios habilitados pelo proxy antes de instalar pacotes. A ACL do Squid inclui o host exato `ppa.launchpadcontent.net`, necessário ao PPA `cloud-images/google-cloud` presente na imagem Ubuntu atual. Uma resposta HTTP 403 nessa sonda identifica um destino bloqueado sem ocultar a URL na mensagem genérica de atualização do APT.
 
 Uma primeira inicialização interrompida pode ser recuperada pela [exceção localhost do MongoDB](https://www.mongodb.com/docs/manual/core/localhost-exception/) quando ainda não há usuários. Esse caminho não redefine usuários existentes, não desativa autenticação e não apaga o volume.
 
