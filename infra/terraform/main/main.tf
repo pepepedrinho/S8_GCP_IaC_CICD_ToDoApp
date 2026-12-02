@@ -62,7 +62,7 @@ resource "google_compute_instance" "vm" {
   machine_type              = "e2-micro"
   zone                      = var.zone
   tags                      = ["todo-${each.key}"]
-  labels                    = { application = "todo", managed_by = "terraform" }
+  labels                    = { application = "todo", managed_by = "terraform", environment = "production" }
   allow_stopping_for_update = true
   boot_disk {
     initialize_params {
