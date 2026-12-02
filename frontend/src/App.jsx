@@ -33,7 +33,7 @@ export default function App() {
     setTodos(previous => previous.filter(todo => todo._id !== id));
   });
   return <main className="App">
-    <h1>Lista de Tarefas</h1>
+    <h1>Lista de Tarefas Modificado</h1>
     <form onSubmit={add}>
       <input aria-label="Nova tarefa" placeholder="Adicione uma tarefa" maxLength={500} value={task} onChange={e => setTask(e.target.value)} disabled={busy} />
       <button disabled={busy}>Adicionar</button>
